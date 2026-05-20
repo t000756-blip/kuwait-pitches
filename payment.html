@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>الدفع — ملاعبنا</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navbar-slot"></div>
+
+  <main class="container-sm">
+    <div class="stepper" id="payStepper">
+      <div class="step done"><span class="num">1</span><span class="label">اختر الملعب</span></div>
+      <div class="step-sep done"></div>
+      <div class="step done"><span class="num">2</span><span class="label">اختر التوقيت</span></div>
+      <div class="step-sep done"></div>
+      <div class="step active"><span class="num">3</span><span class="label">الدفع</span></div>
+      <div class="step-sep"></div>
+      <div class="step"><span class="num">4</span><span class="label">التأكيد</span></div>
+    </div>
+
+    <div class="demo-banner">
+      🧪 <strong>تنويه:</strong> هذا الموقع تجريبي للعرض فقط — أي عملية دفع هنا وهمية ولا يتم تحويل أي مبلغ فعلي.
+    </div>
+
+    <div class="panel" id="payPanel">
+      <h2>💳 إتمام الحجز</h2>
+      <p class="text-muted">راجع تفاصيل الحجز ثم اختر طريقة الدفع المناسبة.</p>
+
+      <div id="summary"></div>
+
+      <div id="guestBox" class="hidden" style="margin-top:18px;">
+        <h3 style="font-size:15px;color:var(--green-900);">📞 بيانات التواصل</h3>
+        <p class="text-muted" style="font-size:13px;margin-bottom:8px;">تستخدم لتواصل الشركة معك فقط — لست بحاجة لإنشاء حساب.</p>
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label>الاسم</label>
+            <input type="text" id="guestName" placeholder="اسمك الكامل">
+          </div>
+          <div class="form-row">
+            <label>رقم الهاتف</label>
+            <input type="tel" id="guestPhone" placeholder="9XXXXXXX">
+          </div>
+        </div>
+        <p class="text-muted" style="font-size:12px;margin-bottom:6px;">
+          عندك حساب؟ <a href="#" id="loginInstead">سجّل دخولك بدلاً من ذلك</a>
+        </p>
+      </div>
+
+      <h3 style="margin-top:18px;font-size:15px;color:var(--green-900);">طريقة الدفع</h3>
+      <div class="payment-methods mt-1" id="methods">
+        <div class="pay-option active" data-m="knet">
+          <div style="font-size:18px;font-weight:900;color:#0066cc;">KNET</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:4px;">الدفع المباشر عبر كي نت</div>
+        </div>
+        <div class="pay-option" data-m="card">
+          <div style="font-size:18px;">💳 بطاقة ائتمان</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:4px;">فيزا / ماستركارد</div>
+        </div>
+      </div>
+
+      <div id="knetBox">
+        <div class="knet-card">
+          <span class="badge">KNET — تجريبي</span>
+          <div class="knet-logo">K•NET</div>
+          <p style="font-size:13px;margin-top:4px;">سيتم خصم المبلغ كاملاً من بطاقتك مباشرةً.</p>
+          <div class="knet-amount" id="knetTotal"></div>
+        </div>
+
+        <div class="form-row">
+          <label>رقم البطاقة (كي نت)</label>
+          <input type="text" id="knetCard" placeholder="0000 0000 0000 0000" maxlength="19">
+        </div>
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label>تاريخ الانتهاء</label>
+            <input type="text" id="knetExp" placeholder="MM/YY" maxlength="5">
+          </div>
+          <div class="form-row">
+            <label>الرقم السري (PIN)</label>
+            <input type="password" id="knetPin" placeholder="••••" maxlength="4">
+          </div>
+        </div>
+      </div>
+
+      <div id="cardBox" class="hidden">
+        <div class="form-row">
+          <label>رقم البطاقة</label>
+          <input type="text" id="cardNum" placeholder="0000 0000 0000 0000" maxlength="19">
+        </div>
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label>تاريخ الانتهاء</label>
+            <input type="text" id="cardExp" placeholder="MM/YY" maxlength="5">
+          </div>
+          <div class="form-row">
+            <label>CVV</label>
+            <input type="password" id="cardCvv" placeholder="•••" maxlength="4">
+          </div>
+        </div>
+      </div>
+
+      <div id="payMsg"></div>
+
+      <button class="btn gold block lg mt-2" id="payBtn">✅ تأكيد الدفع التجريبي</button>
+      <a href="pitch.html" id="cancelLink" class="btn outline block mt-1">إلغاء والرجوع</a>
+    </div>
+  </main>
+
+  <div id="footer-slot"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    const user = Data.currentUser();
+    /* allow guest checkout — only block if logged in as a company owner */
+    if (user && user.role === 'owner') {
+      toast('الحجز للزوار والعملاء فقط', 'error');
+      setTimeout(() => location.href = 'pitches.html', 900);
+      throw new Error('redirecting');
+    }
+
+    /* show guest form when no logged-in customer */
+    if (!user) {
+      document.getElementById('guestBox').classList.remove('hidden');
+      document.getElementById('loginInstead').addEventListener('click', e => {
+        e.preventDefault();
+        const next = encodeURIComponent(location.href);
+        location.href = 'login.html?next=' + next;
+      });
+    }
+
+    const pitchId = qs('pitch');
+    const date = qs('date');
+    const hours = (qs('hours') || '').split(',').filter(Boolean);
+    const pitch = Data.findPitch(pitchId);
+
+    if (!pitch || !date || !hours.length) {
+      $('#payPanel').innerHTML = `
+        <div class="empty">
+          <div class="emoji">🤔</div>
+          <h3>تفاصيل الحجز غير مكتملة</h3>
+          <a class="btn mt-2" href="pitches.html">تصفّح الملاعب</a>
+        </div>`;
+    } else {
+      $('#cancelLink').href = 'pitch.html?id=' + pitch.id;
+
+      const subtotal = hours.length * pitch.pricePerHour;
+      let discount = 0;
+      if (pitch.offer && pitch.offer.active) {
+        if (/15%/.test(pitch.offer.label)) discount = subtotal * 0.15;
+        else if (/4.*3/.test(pitch.offer.label) && hours.length >= 4) discount = pitch.pricePerHour;
+        else if (/ساعتين.*الثالثة/.test(pitch.offer.label) && hours.length >= 3) discount = pitch.pricePerHour;
+      }
+      const total = Math.max(0, subtotal - discount);
+
+      $('#summary').innerHTML = `
+        <div class="summary-list mt-2">
+          <div class="summary-row"><span>الملعب</span><span><strong>${escapeHtml(pitch.name)}</strong></span></div>
+          <div class="summary-row"><span>الشركة</span><span>${escapeHtml(pitch.company)}</span></div>
+          <div class="summary-row"><span>التاريخ</span><span>${fmtDateLong(date)}</span></div>
+          <div class="summary-row"><span>الساعات</span><span>${hours.join(' / ')}</span></div>
+          <div class="summary-row"><span>عدد الساعات × السعر</span><span>${hours.length} × ${fmtKWD(pitch.pricePerHour)}</span></div>
+          ${discount > 0 ? `<div class="summary-row" style="color:var(--green-700)"><span>خصم العرض</span><span>- ${fmtKWD(discount)}</span></div>` : ''}
+          <div class="summary-row total"><span>الإجمالي</span><span>${fmtKWD(total)}</span></div>
+        </div>
+      `;
+
+      /* show total in KNET card */
+      $('#knetTotal').textContent = fmtKWD(total);
+
+      let method = 'knet';
+      $$('.pay-option').forEach(opt => {
+        opt.addEventListener('click', () => {
+          method = opt.dataset.m;
+          $$('.pay-option').forEach(o => o.classList.remove('active'));
+          opt.classList.add('active');
+          $('#knetBox').classList.toggle('hidden', method !== 'knet');
+          $('#cardBox').classList.toggle('hidden', method !== 'card');
+        });
+      });
+
+      /* card formatting (shared logic for both KNET and credit card) */
+      function attachCardFormatting(numId, expId) {
+        $(numId).addEventListener('input', e => {
+          e.target.value = e.target.value.replace(/\D/g,'').replace(/(.{4})/g, '$1 ').trim().slice(0,19);
+        });
+        $(expId).addEventListener('input', e => {
+          let v = e.target.value.replace(/\D/g,'');
+          if (v.length >= 3) v = v.slice(0,2) + '/' + v.slice(2,4);
+          e.target.value = v;
+        });
+      }
+      attachCardFormatting('#knetCard', '#knetExp');
+      attachCardFormatting('#cardNum', '#cardExp');
+
+      $('#payBtn').addEventListener('click', () => {
+        /* guest contact info required when not logged in */
+        if (!user) {
+          const gName = $('#guestName').value.trim();
+          const gPhone = $('#guestPhone').value.trim();
+          if (!gName || !gPhone) {
+            $('#payMsg').innerHTML = `<div class="alert error">يرجى تعبئة الاسم ورقم الهاتف للتواصل.</div>`;
+            return;
+          }
+        }
+
+        if (method === 'knet') {
+          if (!$('#knetCard').value || !$('#knetExp').value || !$('#knetPin').value) {
+            $('#payMsg').innerHTML = `<div class="alert error">يرجى تعبئة بيانات كي نت.</div>`;
+            return;
+          }
+        } else {
+          if (!$('#cardNum').value || !$('#cardExp').value || !$('#cardCvv').value) {
+            $('#payMsg').innerHTML = `<div class="alert error">يرجى تعبئة بيانات البطاقة.</div>`;
+            return;
+          }
+        }
+
+        $('#payBtn').disabled = true;
+        $('#payBtn').textContent = '⏳ جاري المعالجة...';
+
+        setTimeout(() => {
+          /* re-check slot availability before committing (in case someone booked while user was paying) */
+          const existing = Data.bookingsByPitch(pitch.id, date)
+            .filter(b => b.status !== 'cancelled').map(b => b.hour);
+          const clash = hours.filter(h => existing.includes(h));
+          if (clash.length) {
+            $('#payMsg').innerHTML = `<div class="alert error">عذراً، الساعات ${clash.join(', ')} تم حجزها قبل قليل. ارجع لاختيار ساعات أخرى.</div>`;
+            $('#payBtn').disabled = false;
+            $('#payBtn').textContent = '✅ تأكيد الدفع التجريبي';
+            return;
+          }
+
+          /* commit bookings */
+          const guestInfo = user ? null : {
+            name: $('#guestName').value.trim(),
+            phone: $('#guestPhone').value.trim(),
+          };
+
+          hours.forEach(h => {
+            Data.addBooking({
+              id: uid('bk'),
+              pitchId: pitch.id,
+              customerId: user ? user.id : null,
+              guest: guestInfo,
+              date, hour: h,
+              status: 'confirmed', paid: true,
+              paymentMethod: method,
+              amount: pitch.pricePerHour,
+              createdAt: new Date().toISOString(),
+            });
+          });
+
+          /* redirect to a confirmation */
+          const code = '#' + Date.now().toString(36).toUpperCase();
+          const dashboardBtn = user
+            ? `<a class="btn" href="customer-dashboard.html">📋 عرض حجوزاتي</a>`
+            : `<a class="btn" href="login.html?mode=register">سجّل حساب لمتابعة حجوزاتك</a>`;
+
+          /* mark final step as done in stepper */
+          const sp = $('#payStepper');
+          if (sp) {
+            sp.innerHTML = `
+              <div class="step done"><span class="num">1</span><span class="label">اختر الملعب</span></div>
+              <div class="step-sep done"></div>
+              <div class="step done"><span class="num">2</span><span class="label">اختر التوقيت</span></div>
+              <div class="step-sep done"></div>
+              <div class="step done"><span class="num">3</span><span class="label">الدفع</span></div>
+              <div class="step-sep done"></div>
+              <div class="step active"><span class="num">4</span><span class="label">التأكيد</span></div>`;
+          }
+
+          $('#payPanel').innerHTML = `
+            <div class="empty">
+              <div class="emoji">🎉</div>
+              <h3>تم تأكيد الحجز بنجاح! <small style="font-size:13px;font-weight:600;color:#8a6500;background:#fff4d6;padding:3px 10px;border-radius:999px;">تجريبياً</small></h3>
+              <p class="text-muted mb-2">تم خصم <strong>${fmtKWD(total)}</strong> ${method==='knet' ? 'عبر كي نت' : 'من البطاقة'} — <em>تجريبياً</em>.</p>
+              <p class="text-muted">رمز الحجز: <strong>${code}</strong></p>
+              ${guestInfo ? `<p class="text-muted" style="font-size:13px;">احفظ هذا الرمز للرجوع إليه — الحجز باسم <strong>${escapeHtml(guestInfo.name)}</strong>.</p>` : ''}
+              <div class="flex-gap mt-3" style="justify-content:center;">
+                ${dashboardBtn}
+                <a class="btn outline" href="pitches.html">احجز ملعب آخر</a>
+              </div>
+            </div>
+          `;
+          toast('تم الدفع بنجاح!', 'gold');
+        }, 1200);
+      });
+    }
+  </script>
+</body>
+</html>

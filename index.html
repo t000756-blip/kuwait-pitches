@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ملاعبنا — حجز ملاعب كرة القدم في الكويت</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navbar-slot"></div>
+
+  <section class="hero">
+    <div class="hero-content">
+      <h1>احجز ملعب كرة القدم المثالي في الكويت</h1>
+      <p>ابحث، قارن، واحجز خلال دقائق — جميع المناطق، كل المقاسات، وكل أنواع الأرضيات.</p>
+    </div>
+  </section>
+
+  <div class="search-card" id="searchCard">
+    <div class="field">
+      <label>المنطقة</label>
+      <select id="fArea"><option value="">كل المناطق</option></select>
+    </div>
+    <div class="field">
+      <label>الشركة</label>
+      <select id="fCompany"><option value="">كل الشركات</option></select>
+    </div>
+    <div class="field">
+      <label>اليوم</label>
+      <input type="date" id="fDate" dir="ltr" style="text-align:center;">
+    </div>
+    <div class="field">
+      <label>الساعة</label>
+      <select id="fHour"><option value="">أي ساعة</option></select>
+    </div>
+    <div class="field">
+      <label>الأرضية</label>
+      <select id="fSurface"><option value="">الكل</option></select>
+    </div>
+    <div class="field">
+      <label>الحجم</label>
+      <select id="fSize"><option value="">الكل</option></select>
+    </div>
+    <button class="btn outline" id="clearBtn" title="عرض جميع الملاعب">كل الملاعب</button>
+  </div>
+
+  <main class="container">
+    <!-- Live results panel — shows up only when filters are active -->
+    <div class="section live-results hidden" id="liveResults">
+      <div class="flex-between" style="flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+        <div>
+          <h2 class="section-title" style="margin-bottom:0;">⚡ نتائج البحث المباشرة</h2>
+          <p class="section-subtitle" id="liveMeta" style="margin-bottom:0;"></p>
+        </div>
+        <a href="#" id="goToFullSearch" class="btn outline sm">عرض في صفحة كاملة ←</a>
+      </div>
+      <div class="grid" id="liveGrid"></div>
+    </div>
+
+    <div class="quick-links">
+      <a href="pitches.html" class="quick-link">
+        <span class="ico">⚽</span>
+        <span class="qt">تصفح كل الملاعب</span>
+        <span class="qd">ابحث وفلتر حسب الأرضية والمنطقة والحجم</span>
+      </a>
+      <a href="login.html?role=owner" class="quick-link">
+        <span class="ico">📋</span>
+        <span class="qt">سجّل شركتك</span>
+      </a>
+    </div>
+
+    <div class="section" id="featuredSection">
+      <h2 class="section-title">ملاعب مميزة</h2>
+      <p class="section-subtitle">ملاعب عليها عروض حصرية الآن</p>
+      <div class="grid" id="featuredGrid"></div>
+    </div>
+
+    <div class="section" id="allSection">
+      <h2 class="section-title">جميع الملاعب</h2>
+      <p class="section-subtitle">تصفّح كافة الملاعب المسجّلة على المنصة</p>
+      <div class="grid" id="allGrid"></div>
+    </div>
+
+    <div class="section text-center" style="background:var(--green-100);border-radius:var(--radius);padding:40px 24px;">
+      <h2 style="color:var(--green-900);margin-bottom:6px;">هل تملك شركة تأجير ملاعب؟ 🏢</h2>
+      <p class="text-muted mb-2">سجّل شركتك وابدأ بعرض ملاعبك ومتابعة الحجوزات وإضافة العروض الترويجية.</p>
+      <a class="btn lg" href="login.html?role=owner">سجّل كشركة تأجير</a>
+    </div>
+  </main>
+
+  <div id="footer-slot"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    /* ============================================
+       Populate filters
+       ============================================ */
+    const areaSel = $('#fArea');
+    Data.AREAS.forEach(a => areaSel.insertAdjacentHTML('beforeend', `<option value="${a}">${a}</option>`));
+
+    const companySel = $('#fCompany');
+    const companies = [...new Set(Data.pitches().map(p => p.company))];
+    companies.forEach(c => companySel.insertAdjacentHTML('beforeend', `<option value="${c}">${c}</option>`));
+
+    const hourSel = $('#fHour');
+    Data.HOURS.forEach(h => hourSel.insertAdjacentHTML('beforeend', `<option value="${h}">${h}</option>`));
+
+    const surfSel = $('#fSurface');
+    Data.SURFACES.forEach(s => surfSel.insertAdjacentHTML('beforeend', `<option value="${s.id}">${s.name}</option>`));
+
+    const sizeSel = $('#fSize');
+    Data.SIZES.forEach(s => sizeSel.insertAdjacentHTML('beforeend', `<option value="${s.id}">${s.name}</option>`));
+
+    const dateInput = $('#fDate');
+    dateInput.min = todayStr();
+    dateInput.value = todayStr();
+
+    /* ============================================
+       Live filtering
+       ============================================ */
+    const state = { area: '', company: '', hour: '', date: '', surface: '', size: '' };
+
+    function anyActive() {
+      return state.area || state.company || state.hour || state.surface || state.size;
+    }
+
+    function applyFilters(list) {
+      let out = list;
+      if (state.area) out = out.filter(p => p.area === state.area);
+      if (state.company) out = out.filter(p => p.company === state.company);
+      if (state.surface) out = out.filter(p => p.surface === state.surface);
+      if (state.size) out = out.filter(p => p.size === state.size);
+
+      if (state.hour) {
+        const day = state.date || todayStr();
+        const bookings = Data.bookings();
+        out = out.filter(p => {
+          // respect pitch operating hours when set
+          if (p.openHour && p.closeHour && !Data.isHourInRange(state.hour, p.openHour, p.closeHour)) return false;
+          const taken = bookings.some(b =>
+            b.pitchId === p.id && b.date === day && b.hour === state.hour && b.status !== 'cancelled'
+          );
+          return !taken;
+        });
+      }
+      return out;
+    }
+
+    function render() {
+      const liveBox = $('#liveResults');
+      const featuredSection = $('#featuredSection');
+      const allSection = $('#allSection');
+
+      if (!anyActive()) {
+        liveBox.classList.add('hidden');
+        featuredSection.classList.remove('hidden');
+        allSection.classList.remove('hidden');
+        return;
+      }
+
+      // Active filters — show live results, hide static sections
+      liveBox.classList.remove('hidden');
+      featuredSection.classList.add('hidden');
+      allSection.classList.add('hidden');
+
+      const list = applyFilters(Data.pitches());
+      const grid = $('#liveGrid');
+      const meta = $('#liveMeta');
+
+      const parts = [];
+      if (state.area) parts.push(`في ${state.area}`);
+      if (state.company) parts.push(state.company);
+      if (state.surface) parts.push(Data.surfaceName(state.surface));
+      if (state.size) parts.push(Data.sizeName(state.size));
+      if (state.hour) {
+        const day = state.date || todayStr();
+        parts.push(`متاح يوم ${fmtDateLong(day)} الساعة ${state.hour}`);
+      }
+      const partsTxt = parts.length ? ' · ' + parts.join(' · ') : '';
+      meta.textContent = `${list.length} ملعب${partsTxt}`;
+
+      if (!list.length) {
+        grid.innerHTML = `
+          <div class="empty" style="grid-column:1/-1;">
+            <div class="emoji">🤷‍♂️</div>
+            <h3>لا توجد ملاعب مطابقة</h3>
+            <p>جرّب تعديل الفلاتر أو امسحها</p>
+          </div>`;
+      } else {
+        grid.innerHTML = list.map(pitchCardHtml).join('');
+      }
+
+      // Update full-search link to carry filters
+      const params = new URLSearchParams();
+      Object.entries(state).forEach(([k, v]) => { if (v) params.set(k, v); });
+      $('#goToFullSearch').href = 'pitches.html?' + params.toString();
+    }
+
+    /* hook up all inputs */
+    [
+      ['fArea', 'area'],
+      ['fCompany', 'company'],
+      ['fHour', 'hour'],
+      ['fDate', 'date'],
+      ['fSurface', 'surface'],
+      ['fSize', 'size'],
+    ].forEach(([id, key]) => {
+      $('#' + id).addEventListener('change', e => {
+        state[key] = e.target.value;
+        render();
+      });
+    });
+
+    $('#clearBtn').addEventListener('click', () => {
+      Object.keys(state).forEach(k => state[k] = '');
+      ['fArea','fCompany','fHour','fDate','fSurface','fSize'].forEach(id => $('#' + id).value = '');
+      render();
+    });
+
+    /* ============================================
+       Initial render of static sections
+       ============================================ */
+    const all = Data.pitches();
+    const featured = all.filter(p => p.offer && p.offer.active);
+    $('#featuredGrid').innerHTML = featured.map(pitchCardHtml).join('') || `<p class="text-muted">لا توجد عروض حالياً.</p>`;
+    $('#allGrid').innerHTML = all.map(pitchCardHtml).join('');
+
+    render();
+  </script>
+</body>
+</html>

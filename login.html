@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>دخول / تسجيل — ملاعبنا</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navbar-slot"></div>
+
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <h2 id="title">مرحباً بك في ملاعبنا</h2>
+      <p class="muted">سجّل دخولك أو أنشئ حساب جديد للمتابعة.</p>
+
+      <div class="tabs">
+        <button type="button" id="tabLogin" class="active">دخول</button>
+        <button type="button" id="tabRegister">تسجيل جديد</button>
+      </div>
+
+      <div id="authMsg"></div>
+
+      <!-- LOGIN FORM -->
+      <form id="loginForm">
+        <div class="form-row">
+          <label>البريد الإلكتروني</label>
+          <input type="email" id="loginEmail" placeholder="customer@demo.kw" required>
+        </div>
+        <div class="form-row">
+          <label>كلمة المرور</label>
+          <input type="password" id="loginPassword" placeholder="••••••" required>
+        </div>
+        <button class="btn block lg">دخول</button>
+
+        <div class="alert info mt-2" style="font-size:13px;">
+          🧪 <strong>حسابات تجريبية جاهزة:</strong><br>
+          عميل: <code>customer@demo.kw</code> / <code>123456</code><br>
+          شركة تأجير: <code>kuwait.stars@demo.kw</code> / <code>123456</code>
+        </div>
+      </form>
+
+      <!-- REGISTER FORM -->
+      <form id="registerForm" class="hidden">
+        <div class="role-pick">
+          <input type="radio" name="role" id="roleCust" value="customer" checked>
+          <label for="roleCust" id="lblCust">🧍 عميل</label>
+          <input type="radio" name="role" id="roleOwner" value="owner">
+          <label for="roleOwner" id="lblOwner">🏢 شركة تأجير</label>
+        </div>
+
+        <div class="form-row">
+          <label>الاسم الكامل</label>
+          <input type="text" id="rgName" required>
+        </div>
+
+        <div class="form-row hidden" id="rgCompanyRow">
+          <label>اسم الشركة / المنشأة</label>
+          <input type="text" id="rgCompany">
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label>الهاتف</label>
+            <input type="tel" id="rgPhone" required>
+          </div>
+          <div class="form-row">
+            <label>البريد الإلكتروني</label>
+            <input type="email" id="rgEmail" required>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label>كلمة المرور</label>
+          <input type="password" id="rgPassword" minlength="4" required>
+        </div>
+
+        <button class="btn block lg">إنشاء الحساب</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    const tabLogin = $('#tabLogin');
+    const tabRegister = $('#tabRegister');
+    const loginForm = $('#loginForm');
+    const registerForm = $('#registerForm');
+    const msg = $('#authMsg');
+
+    function showMsg(text, type='error') {
+      msg.innerHTML = `<div class="alert ${type}">${text}</div>`;
+      setTimeout(() => { msg.innerHTML=''; }, 4000);
+    }
+
+    function setTab(which) {
+      tabLogin.classList.toggle('active', which==='login');
+      tabRegister.classList.toggle('active', which==='register');
+      loginForm.classList.toggle('hidden', which!=='login');
+      registerForm.classList.toggle('hidden', which!=='register');
+    }
+
+    tabLogin.addEventListener('click', () => setTab('login'));
+    tabRegister.addEventListener('click', () => setTab('register'));
+
+    if (qs('mode') === 'register') setTab('register');
+    if (qs('role') === 'owner') {
+      setTab('register');
+      $('#roleOwner').checked = true;
+      $('#rgCompanyRow').classList.remove('hidden');
+    }
+
+    /* role toggle */
+    $$('input[name=role]').forEach(r => r.addEventListener('change', () => {
+      $('#rgCompanyRow').classList.toggle('hidden', $('#roleCust').checked);
+    }));
+
+    /* login submit */
+    loginForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const email = $('#loginEmail').value.trim();
+      const password = $('#loginPassword').value;
+      const user = Data.findUserByEmail(email);
+      if (!user || user.password !== password) {
+        showMsg('بيانات الدخول غير صحيحة'); return;
+      }
+      Data.setSession(user.id);
+      showMsg('تم الدخول بنجاح. جاري التحويل...', 'success');
+      setTimeout(() => {
+        const next = qs('next') || sessionStorage.getItem('kp_after_login');
+        sessionStorage.removeItem('kp_after_login');
+        if (next) { location.href = next; return; }
+        location.href = user.role === 'owner' ? 'owner-dashboard.html' : 'customer-dashboard.html';
+      }, 600);
+    });
+
+    /* register submit */
+    registerForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const role = document.querySelector('input[name=role]:checked').value;
+      const name = $('#rgName').value.trim();
+      const phone = $('#rgPhone').value.trim();
+      const email = $('#rgEmail').value.trim();
+      const password = $('#rgPassword').value;
+      const company = role === 'owner' ? $('#rgCompany').value.trim() : '';
+
+      if (role === 'owner' && !company) { showMsg('يرجى إدخال اسم الشركة'); return; }
+      if (Data.findUserByEmail(email)) { showMsg('هذا البريد مسجل مسبقاً'); return; }
+
+      const user = { id: uid(role), role, name, phone, email, password, company };
+      Data.addUser(user);
+      Data.setSession(user.id);
+      showMsg('تم إنشاء الحساب بنجاح. جاري التحويل...', 'success');
+      setTimeout(() => {
+        location.href = role === 'owner' ? 'owner-dashboard.html' : 'customer-dashboard.html';
+      }, 700);
+    });
+  </script>
+</body>
+</html>

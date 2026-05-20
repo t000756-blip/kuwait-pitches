@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>حجوزاتي — ملاعبنا</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navbar-slot"></div>
+
+  <main class="container">
+    <div class="section" style="padding-top:24px;">
+      <h2 class="section-title">📋 حجوزاتي</h2>
+      <p class="section-subtitle" id="welcomeText"></p>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="panel">
+      <div class="flex-between" style="margin-bottom:14px;">
+        <h2 style="color:var(--green-900);">سجل الحجوزات</h2>
+        <div class="flex-gap">
+          <button class="chip active" data-filter="all">الكل</button>
+          <button class="chip" data-filter="upcoming">القادمة</button>
+          <button class="chip" data-filter="past">السابقة</button>
+          <button class="chip" data-filter="cancelled">الملغية</button>
+        </div>
+      </div>
+      <div id="bookingsTable"></div>
+    </div>
+
+    <div class="panel mt-2">
+      <div class="flex-between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+        <div>
+          <h2 style="color:var(--green-900);">📜 السجل التاريخي</h2>
+          <p class="text-muted" style="font-size:13px;margin-top:4px;">نظرة شاملة على نشاطك ومشترياتك السابقة</p>
+        </div>
+        <div class="flex-gap">
+          <input type="search" id="historySearch" placeholder="🔎 ابحث باسم ملعب أو شركة..." style="border:1px solid var(--border);border-radius:8px;padding:8px 12px;font:inherit;min-width:220px;">
+          <button class="btn outline sm" id="printHistoryBtn">🖨️ طباعة</button>
+        </div>
+      </div>
+
+      <div id="insights" class="stats" style="margin-bottom:14px;"></div>
+
+      <div class="flex-gap mb-2" style="gap:8px;flex-wrap:wrap;">
+        <label style="font-size:13px;color:var(--muted);">من:</label>
+        <input type="date" id="histFrom" dir="ltr" style="border:1px solid var(--border);border-radius:8px;padding:6px;font:inherit;text-align:center;">
+        <label style="font-size:13px;color:var(--muted);">إلى:</label>
+        <input type="date" id="histTo" dir="ltr" style="border:1px solid var(--border);border-radius:8px;padding:6px;font:inherit;text-align:center;">
+        <button class="chip" id="histClear">مسح</button>
+      </div>
+
+      <div id="historyTimeline"></div>
+    </div>
+  </main>
+
+  <div id="footer-slot"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    const user = requireAuth('customer');
+    if (!user) throw new Error('redirecting');
+
+    $('#welcomeText').textContent = `أهلاً ${user.name} — تتبّع جميع حجوزاتك من هنا.`;
+
+    let filter = 'all';
+    $$('[data-filter]').forEach(b => {
+      b.addEventListener('click', () => {
+        filter = b.dataset.filter;
+        $$('[data-filter]').forEach(x => x.classList.toggle('active', x===b));
+        render();
+      });
+    });
+
+    function classify(b) {
+      if (b.status === 'cancelled') return 'cancelled';
+      const dateTime = new Date(b.date + 'T' + b.hour + ':00');
+      return dateTime >= new Date() ? 'upcoming' : 'past';
+    }
+
+    function render() {
+      const all = Data.bookingsByCustomer(user.id);
+
+      const upcomingCount = all.filter(b => classify(b)==='upcoming').length;
+      const pastCount = all.filter(b => classify(b)==='past').length;
+      const cancelledCount = all.filter(b => classify(b)==='cancelled').length;
+      const totalSpent = all.filter(b => b.status==='confirmed').reduce((s,b) => {
+        const p = Data.findPitch(b.pitchId);
+        return s + (b.amount || (p && p.pricePerHour) || 0);
+      }, 0);
+
+      $('#stats').innerHTML = `
+        <div class="stat"><div class="label">القادمة</div><div class="value">${upcomingCount}</div></div>
+        <div class="stat"><div class="label">المنجزة</div><div class="value">${pastCount}</div></div>
+        <div class="stat danger"><div class="label">الملغية</div><div class="value">${cancelledCount}</div></div>
+        <div class="stat gold"><div class="label">إجمالي ما أنفقت</div><div class="value">${fmtKWD(totalSpent)}</div></div>
+      `;
+
+      let list = all;
+      if (filter !== 'all') list = list.filter(b => classify(b) === filter);
+      list.sort((a,b) => (b.date + b.hour).localeCompare(a.date + a.hour));
+
+      if (!list.length) {
+        $('#bookingsTable').innerHTML = `
+          <div class="empty">
+            <div class="emoji">📭</div>
+            <h3>لا توجد حجوزات في هذا التصنيف</h3>
+            <a class="btn mt-2" href="pitches.html">احجز ملعب الآن</a>
+          </div>`;
+        return;
+      }
+
+      const rows = list.map(b => {
+        const p = Data.findPitch(b.pitchId);
+        const cls = classify(b);
+        const statusLabel = b.status === 'cancelled' ? 'ملغي'
+          : cls === 'upcoming' ? 'قادم' : 'منجز';
+        const statusClass = b.status === 'cancelled' ? 'cancelled'
+          : cls === 'upcoming' ? 'confirmed' : 'pending';
+        const amount = b.amount || (p ? p.pricePerHour : 0);
+        const canCancel = b.status !== 'cancelled' && cls === 'upcoming';
+
+        return `
+          <tr>
+            <td>
+              <strong>${escapeHtml(p ? p.name : '—')}</strong><br>
+              <small class="text-muted">${escapeHtml(p ? p.company : '')} · ${escapeHtml(p ? p.area : '')}</small>
+            </td>
+            <td>${fmtDateLong(b.date)}<br><small class="text-muted">الساعة ${b.hour}</small></td>
+            <td>${fmtKWD(amount)}</td>
+            <td><span class="status-pill ${statusClass}">${statusLabel}</span></td>
+            <td>${b.paymentMethod==='knet' ? '🔵 كي نت' : b.paymentMethod==='tabby' ? '🟢 تابي' : '💳 بطاقة'}</td>
+            <td>
+              ${canCancel ? `<button class="btn outline sm" data-cancel="${b.id}">إلغاء</button>` : '—'}
+            </td>
+          </tr>`;
+      }).join('');
+
+      $('#bookingsTable').innerHTML = `
+        <div style="overflow-x:auto;">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>الملعب</th><th>التاريخ والساعة</th><th>المبلغ</th><th>الحالة</th><th>الدفع</th><th></th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `;
+
+      $$('[data-cancel]').forEach(btn => btn.addEventListener('click', () => {
+        if (!confirm('هل تريد إلغاء هذا الحجز؟')) return;
+        Data.updateBooking(btn.dataset.cancel, { status: 'cancelled' });
+        toast('تم إلغاء الحجز');
+        render();
+        renderHistory();
+      }));
+    }
+
+    /* ============================================
+       السجل التاريخي
+       ============================================ */
+    const arabicMonths = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+
+    const histState = { q: '', from: '', to: '' };
+
+    /* show today's date as the visible default — actual filter only applies when user changes the value */
+    $('#histFrom').value = todayStr();
+    $('#histTo').value = todayStr();
+
+    $('#historySearch').addEventListener('input', e => { histState.q = e.target.value.trim().toLowerCase(); renderHistory(); });
+    $('#histFrom').addEventListener('change', e => { histState.from = e.target.value; renderHistory(); });
+    $('#histTo').addEventListener('change', e => { histState.to = e.target.value; renderHistory(); });
+    $('#histClear').addEventListener('click', () => {
+      histState.q = ''; histState.from = ''; histState.to = '';
+      $('#historySearch').value = ''; $('#histFrom').value = ''; $('#histTo').value = '';
+      renderHistory();
+    });
+    $('#printHistoryBtn').addEventListener('click', () => window.print());
+
+    function bookingMonthKey(b) {
+      return b.date.slice(0, 7); /* YYYY-MM */
+    }
+
+    function monthLabel(key) {
+      const [y, m] = key.split('-');
+      return `${arabicMonths[+m - 1]} ${y}`;
+    }
+
+    function renderHistory() {
+      const all = Data.bookingsByCustomer(user.id);
+
+      /* apply filters */
+      let list = all.filter(b => {
+        if (histState.from && b.date < histState.from) return false;
+        if (histState.to && b.date > histState.to) return false;
+        if (histState.q) {
+          const p = Data.findPitch(b.pitchId);
+          const hay = ((p && p.name) + ' ' + (p && p.company)).toLowerCase();
+          if (!hay.includes(histState.q)) return false;
+        }
+        return true;
+      });
+
+      /* insights — calculated from the full history (not filtered) */
+      const confirmedAll = all.filter(b => b.status === 'confirmed');
+      const totalHours = confirmedAll.length;
+
+      const pitchCount = {};
+      const companyCount = {};
+      const monthCount = {};
+      const monthSpend = {};
+
+      confirmedAll.forEach(b => {
+        const p = Data.findPitch(b.pitchId);
+        if (p) {
+          pitchCount[p.id] = (pitchCount[p.id] || 0) + 1;
+          companyCount[p.company] = (companyCount[p.company] || 0) + 1;
+        }
+        const key = bookingMonthKey(b);
+        monthCount[key] = (monthCount[key] || 0) + 1;
+        monthSpend[key] = (monthSpend[key] || 0) + (b.amount || (p ? p.pricePerHour : 0));
+      });
+
+      const favPitchId = Object.keys(pitchCount).sort((a,b) => pitchCount[b] - pitchCount[a])[0];
+      const favPitch = favPitchId ? Data.findPitch(favPitchId) : null;
+      const favCompany = Object.keys(companyCount).sort((a,b) => companyCount[b] - companyCount[a])[0];
+      const peakMonth = Object.keys(monthCount).sort((a,b) => monthCount[b] - monthCount[a])[0];
+      const totalSpent = Object.values(monthSpend).reduce((s,v) => s+v, 0);
+
+      $('#insights').innerHTML = `
+        <div class="stat">
+          <div class="label">إجمالي الساعات</div>
+          <div class="value">${totalHours}</div>
+        </div>
+        <div class="stat gold">
+          <div class="label">إجمالي ما أنفقت</div>
+          <div class="value">${fmtKWD(totalSpent)}</div>
+        </div>
+        <div class="stat">
+          <div class="label">الملعب المفضّل</div>
+          <div class="value" style="font-size:17px;">${favPitch ? escapeHtml(favPitch.name) : '—'}</div>
+          ${favPitch ? `<small class="text-muted">${pitchCount[favPitchId]} حجوزات</small>` : ''}
+        </div>
+        <div class="stat">
+          <div class="label">الشركة المفضّلة</div>
+          <div class="value" style="font-size:17px;">${favCompany ? escapeHtml(favCompany) : '—'}</div>
+          ${favCompany ? `<small class="text-muted">${companyCount[favCompany]} حجوزات</small>` : ''}
+        </div>
+        <div class="stat gold">
+          <div class="label">الشهر الأكثر نشاطاً</div>
+          <div class="value" style="font-size:17px;">${peakMonth ? monthLabel(peakMonth) : '—'}</div>
+          ${peakMonth ? `<small class="text-muted">${monthCount[peakMonth]} حجوزات</small>` : ''}
+        </div>
+      `;
+
+      /* timeline — group by month, newest first */
+      if (!list.length) {
+        $('#historyTimeline').innerHTML = `<div class="empty"><div class="emoji">📭</div><h3>لا توجد حجوزات مطابقة</h3></div>`;
+        return;
+      }
+
+      const groups = {};
+      list.forEach(b => {
+        const key = bookingMonthKey(b);
+        (groups[key] = groups[key] || []).push(b);
+      });
+      const orderedKeys = Object.keys(groups).sort((a,b) => b.localeCompare(a));
+
+      $('#historyTimeline').innerHTML = orderedKeys.map(key => {
+        const items = groups[key].sort((a,b) => (b.date + b.hour).localeCompare(a.date + a.hour));
+        const monthTotal = items.reduce((s,b) => {
+          const p = Data.findPitch(b.pitchId);
+          return s + (b.status==='confirmed' ? (b.amount || (p ? p.pricePerHour : 0)) : 0);
+        }, 0);
+        const confirmedInMonth = items.filter(b => b.status === 'confirmed').length;
+
+        return `
+          <div class="month-block">
+            <div class="month-header">
+              <div>
+                <h3>${monthLabel(key)}</h3>
+                <small class="text-muted">${items.length} حجز${items.length>1?'':''} · ${confirmedInMonth} مؤكدة</small>
+              </div>
+              <div class="month-total">${fmtKWD(monthTotal)}</div>
+            </div>
+            <div class="month-items">
+              ${items.map(b => {
+                const p = Data.findPitch(b.pitchId);
+                const cls = classify(b);
+                const statusLabel = b.status === 'cancelled' ? 'ملغي' : cls === 'upcoming' ? 'قادم' : 'منجز';
+                const statusClass = b.status === 'cancelled' ? 'cancelled' : cls === 'upcoming' ? 'confirmed' : 'pending';
+                const amount = b.amount || (p ? p.pricePerHour : 0);
+                return `
+                  <div class="hist-item">
+                    <div class="hist-date">
+                      <div class="day">${b.date.split('-')[2]}</div>
+                      <div class="hour">${b.hour}</div>
+                    </div>
+                    <div class="hist-info">
+                      <strong>${escapeHtml(p ? p.name : '—')}</strong>
+                      <small class="text-muted">${escapeHtml(p ? p.company : '')} · ${escapeHtml(p ? p.area : '')}</small>
+                    </div>
+                    <div class="hist-amount">${fmtKWD(amount)}</div>
+                    <span class="status-pill ${statusClass}">${statusLabel}</span>
+                  </div>`;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    render();
+    renderHistory();
+  </script>
+</body>
+</html>

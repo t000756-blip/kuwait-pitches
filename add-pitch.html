@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>إضافة / تعديل ملعب — ملاعبنا</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navbar-slot"></div>
+
+  <main class="container-sm">
+    <div class="panel">
+      <h2 id="formTitle">➕ إضافة ملعب جديد</h2>
+      <p class="text-muted mb-2">عبّئ بيانات الملعب ليظهر للزوار والمستأجرين فوراً.</p>
+
+      <form id="pitchForm">
+        <div class="form-row">
+          <label>اسم الملعب</label>
+          <input type="text" id="name" required placeholder="مثال: ملعب النجوم - 1">
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label>المنطقة</label>
+            <select id="area" required></select>
+          </div>
+          <div class="form-row">
+            <label>الرمز التعبيري للملعب</label>
+            <select id="emoji">
+              <option value="⚽">⚽ كرة</option>
+              <option value="🏟️">🏟️ ملعب</option>
+              <option value="🥅">🥅 مرمى</option>
+              <option value="🌱">🌱 عشب</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label>العنوان التفصيلي</label>
+          <input type="text" id="address" required placeholder="الشارع، رقم القطعة، علامة مميزة">
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label>نوع الأرضية</label>
+            <select id="surface" required></select>
+          </div>
+          <div class="form-row">
+            <label>حجم الملعب</label>
+            <select id="size" required></select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label>السعر للساعة (د.ك)</label>
+          <input type="number" id="price" min="1" step="0.5" required>
+        </div>
+
+        <div class="form-row">
+          <label>أوقات التأجير المتاحة</label>
+          <div class="form-grid-2">
+            <div>
+              <small class="text-muted" style="font-size:12px;">من الساعة</small>
+              <select id="openHour" required></select>
+            </div>
+            <div>
+              <small class="text-muted" style="font-size:12px;">إلى الساعة</small>
+              <select id="closeHour" required></select>
+            </div>
+          </div>
+          <p class="text-muted" style="font-size:12px;margin-top:6px;">حدّد ساعات افتتاح وإغلاق الملعب — هذه هي الساعات المتاحة للحجز.</p>
+        </div>
+
+        <div class="form-row">
+          <label>الوصف</label>
+          <textarea id="description" rows="3" placeholder="صف الملعب باختصار: مميزاته، نوع الإضاءة، الخدمات..."></textarea>
+        </div>
+
+        <div class="form-row">
+          <label>المرافق (افصل بفاصلة)</label>
+          <input type="text" id="facilities" placeholder="إضاءة، غرف تبديل، مواقف، كافيتيريا">
+        </div>
+
+        <hr style="border:0;border-top:1px dashed var(--border);margin:18px 0;">
+
+        <h3 style="font-size:16px;color:var(--green-900);">🎯 العرض الترويجي</h3>
+        <p class="text-muted" style="font-size:13px;margin-bottom:10px;">العروض تظهر بجوار اسم ملعبك في صفحة البحث والتفاصيل.</p>
+
+        <div class="form-row">
+          <label class="flex-gap" style="font-weight:600;">
+            <input type="checkbox" id="offerActive"> فعّل عرضاً ترويجياً
+          </label>
+        </div>
+
+        <div class="form-row hidden" id="offerLabelRow">
+          <label>نص العرض</label>
+          <input type="text" id="offerLabel" placeholder="مثال: خصم 15% للحجوزات الصباحية">
+        </div>
+
+        <div id="formMsg"></div>
+
+        <div class="flex-gap mt-2">
+          <button class="btn lg" id="submitBtn" type="submit">💾 حفظ</button>
+          <a href="owner-dashboard.html" class="btn outline">إلغاء</a>
+          <button class="btn danger hidden" id="deleteBtn" type="button">🗑️ حذف الملعب</button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <div id="footer-slot"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    const user = requireAuth('owner');
+    if (!user) throw new Error('redirecting');
+
+    /* fill selects */
+    const areaSel = $('#area');
+    Data.AREAS.forEach(a => areaSel.insertAdjacentHTML('beforeend', `<option value="${a}">${a}</option>`));
+    const surfaceSel = $('#surface');
+    Data.SURFACES.forEach(s => surfaceSel.insertAdjacentHTML('beforeend', `<option value="${s.id}">${s.name}</option>`));
+    const sizeSel = $('#size');
+    Data.SIZES.forEach(s => sizeSel.insertAdjacentHTML('beforeend', `<option value="${s.id}">${s.name}</option>`));
+
+    /* open/close hour selects */
+    const openSel = $('#openHour');
+    const closeSel = $('#closeHour');
+    Data.HOURS.forEach(h => {
+      openSel.insertAdjacentHTML('beforeend', `<option value="${h}">${h}</option>`);
+      closeSel.insertAdjacentHTML('beforeend', `<option value="${h}">${h}</option>`);
+    });
+    openSel.value = '15:00';
+    closeSel.value = '01:00';
+
+    /* edit mode */
+    const editId = qs('id');
+    let editing = null;
+    if (editId) {
+      editing = Data.findPitch(editId);
+      if (!editing || editing.ownerId !== user.id) {
+        toast('غير مصرح بتعديل هذا الملعب', 'error');
+        setTimeout(() => location.href = 'owner-dashboard.html', 1000);
+      } else {
+        $('#formTitle').textContent = '✏️ تعديل ملعب';
+        $('#name').value = editing.name;
+        $('#area').value = editing.area;
+        $('#address').value = editing.address;
+        $('#surface').value = editing.surface;
+        $('#size').value = editing.size;
+        $('#price').value = editing.pricePerHour;
+        $('#openHour').value = editing.openHour || '15:00';
+        $('#closeHour').value = editing.closeHour || '01:00';
+        $('#description').value = editing.description || '';
+        $('#facilities').value = (editing.facilities || []).join('، ');
+        $('#emoji').value = editing.emoji || '⚽';
+        if (editing.offer && editing.offer.active) {
+          $('#offerActive').checked = true;
+          $('#offerLabel').value = editing.offer.label;
+          $('#offerLabelRow').classList.remove('hidden');
+        }
+        $('#deleteBtn').classList.remove('hidden');
+      }
+    }
+
+    $('#offerActive').addEventListener('change', e => {
+      $('#offerLabelRow').classList.toggle('hidden', !e.target.checked);
+    });
+
+    $('#pitchForm').addEventListener('submit', e => {
+      e.preventDefault();
+
+      const openHour = $('#openHour').value;
+      const closeHour = $('#closeHour').value;
+      if (openHour === closeHour) {
+        $('#formMsg').innerHTML = `<div class="alert error">ساعة الافتتاح وساعة الإغلاق ما يمكن أن تكونا نفس الساعة.</div>`;
+        return;
+      }
+
+      const payload = {
+        name: $('#name').value.trim(),
+        area: $('#area').value,
+        address: $('#address').value.trim(),
+        surface: $('#surface').value,
+        size: $('#size').value,
+        pricePerHour: +$('#price').value,
+        openHour, closeHour,
+        description: $('#description').value.trim(),
+        facilities: $('#facilities').value.split(/[،,]/).map(x => x.trim()).filter(Boolean),
+        emoji: $('#emoji').value,
+        offer: $('#offerActive').checked && $('#offerLabel').value.trim()
+          ? { active: true, label: $('#offerLabel').value.trim() }
+          : null,
+        company: user.company || user.name,
+        ownerId: user.id,
+      };
+
+      if (editing) {
+        Data.updatePitch(editing.id, payload);
+        toast('تم تحديث الملعب', 'gold');
+      } else {
+        payload.id = uid('p');
+        Data.addPitch(payload);
+        toast('تم إضافة الملعب', 'gold');
+      }
+      setTimeout(() => location.href = 'owner-dashboard.html', 700);
+    });
+
+    $('#deleteBtn').addEventListener('click', () => {
+      if (!confirm('حذف الملعب نهائياً؟ سيتم حذف حجوزاته أيضاً.')) return;
+      Data.deletePitch(editing.id);
+      toast('تم الحذف');
+      setTimeout(() => location.href = 'owner-dashboard.html', 600);
+    });
+  </script>
+</body>
+</html>

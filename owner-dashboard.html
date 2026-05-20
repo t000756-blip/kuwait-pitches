@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>لوحة الشركة — ملاعبنا</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navbar-slot"></div>
+
+  <main class="container">
+    <div class="section flex-between" style="padding-top:24px;flex-wrap:wrap;gap:10px;">
+      <div>
+        <h2 class="section-title">🏢 لوحة شركة التأجير</h2>
+        <p class="section-subtitle" id="welcomeText"></p>
+      </div>
+      <a class="btn gold lg" href="add-pitch.html">➕ إضافة ملعب جديد</a>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="panel mb-2">
+      <h2>⚽ ملاعبي</h2>
+      <p class="text-muted mb-2">تحكّم بملاعبك، عدّل الأسعار، أضف عروض، أو احذف ملعب.</p>
+      <div id="pitchList"></div>
+    </div>
+
+    <div class="panel mb-2">
+      <div class="flex-between" style="flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <div>
+          <h2 style="color:var(--green-900);">🗓️ جدول التوفّر</h2>
+          <p class="text-muted" style="font-size:13px;margin-top:4px;">شاهد الساعات المحجوزة والمتاحة لكل ملعب في يوم معيّن.</p>
+        </div>
+        <div class="flex-gap">
+          <label style="font-size:13px;color:var(--muted);">اختر اليوم:</label>
+          <input type="date" id="availDate" dir="ltr" style="border:1px solid var(--border);border-radius:8px;padding:8px;font:inherit;background:#fff;text-align:center;">
+        </div>
+      </div>
+      <div class="legend mb-2" style="font-size:13px;">
+        <span style="display:inline-block;width:14px;height:14px;background:var(--green-100);border:1px solid var(--green-500);border-radius:3px;vertical-align:middle;"></span>
+        متاحة
+        <span style="display:inline-block;width:14px;height:14px;background:#fbe1de;border:1px solid #f1c5bf;border-radius:3px;vertical-align:middle;margin-inline-start:14px;"></span>
+        محجوزة
+        <span style="display:inline-block;width:14px;height:14px;background:#eee;border:1px solid #ddd;border-radius:3px;vertical-align:middle;margin-inline-start:14px;"></span>
+        خارج الدوام
+      </div>
+      <div id="availBox" style="overflow-x:auto;"></div>
+    </div>
+
+    <div class="panel">
+      <div class="flex-between" style="margin-bottom:14px;flex-wrap:wrap;gap:8px;">
+        <h2 style="color:var(--green-900);">📅 الحجوزات الواردة</h2>
+        <div class="flex-gap">
+          <select id="filterPitch" style="border:1px solid var(--border);border-radius:8px;padding:8px;font:inherit;background:#fff;">
+            <option value="">كل الملاعب</option>
+          </select>
+          <button class="chip active" data-bk="all">الكل</button>
+          <button class="chip" data-bk="upcoming">قادمة</button>
+          <button class="chip" data-bk="past">سابقة</button>
+        </div>
+      </div>
+      <div id="bookingsBox"></div>
+    </div>
+  </main>
+
+  <div id="footer-slot"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    const user = requireAuth('owner');
+    if (!user) throw new Error('redirecting');
+
+    $('#welcomeText').textContent = `${user.company || user.name} — تابع ملاعبك وحجوزاتك من هنا.`;
+
+    let bkFilter = 'all';
+    let pitchFilter = '';
+
+    $$('[data-bk]').forEach(b => b.addEventListener('click', () => {
+      bkFilter = b.dataset.bk;
+      $$('[data-bk]').forEach(x => x.classList.toggle('active', x===b));
+      renderBookings();
+    }));
+
+    function classify(b) {
+      if (b.status === 'cancelled') return 'cancelled';
+      const dt = new Date(b.date + 'T' + b.hour + ':00');
+      return dt >= new Date() ? 'upcoming' : 'past';
+    }
+
+    function renderAll() {
+      const myPitches = Data.pitchesByOwner(user.id);
+      const myBookings = Data.bookingsByOwner(user.id);
+
+      const upcoming = myBookings.filter(b => classify(b)==='upcoming').length;
+      const revenue = myBookings.filter(b => b.status==='confirmed').reduce((s,b) => {
+        const p = Data.findPitch(b.pitchId);
+        return s + (b.amount || (p && p.pricePerHour) || 0);
+      }, 0);
+      const activeOffers = myPitches.filter(p => p.offer && p.offer.active).length;
+
+      $('#stats').innerHTML = `
+        <div class="stat"><div class="label">عدد ملاعبي</div><div class="value">${myPitches.length}</div></div>
+        <div class="stat"><div class="label">حجوزات قادمة</div><div class="value">${upcoming}</div></div>
+        <div class="stat gold"><div class="label">إجمالي الإيرادات</div><div class="value">${fmtKWD(revenue)}</div></div>
+        <div class="stat gold"><div class="label">عروض نشطة</div><div class="value">${activeOffers}</div></div>
+      `;
+
+      /* pitches list */
+      if (!myPitches.length) {
+        $('#pitchList').innerHTML = `
+          <div class="empty">
+            <div class="emoji">🏟️</div>
+            <h3>لم تضف أي ملعب بعد</h3>
+            <a class="btn mt-2" href="add-pitch.html">أضف أول ملعب</a>
+          </div>`;
+      } else {
+        $('#pitchList').innerHTML = `
+          <div class="grid">
+            ${myPitches.map(p => {
+              const todayBookings = Data.bookingsByPitch(p.id, todayStr())
+                .filter(b => b.status !== 'cancelled').length;
+              const offerHtml = p.offer && p.offer.active
+                ? `<div class="tag alt mt-1">🎯 ${escapeHtml(p.offer.label)}</div>` : '';
+              return `
+                <div class="card">
+                  <div class="card-img">${p.emoji || '⚽'}</div>
+                  <div class="card-body">
+                    <div class="card-title">${escapeHtml(p.name)}</div>
+                    <div class="card-company">📍 ${escapeHtml(p.area)} · ${escapeHtml(Data.surfaceName(p.surface))} · ${escapeHtml(Data.sizeName(p.size))}</div>
+                    ${offerHtml}
+                    <div class="card-meta">
+                      <span class="tag">${fmtKWD(p.pricePerHour)} / ساعة</span>
+                      <span class="tag alt">اليوم: ${todayBookings} حجز</span>
+                    </div>
+                    <div class="card-footer">
+                      <div class="flex-gap" style="gap:6px;">
+                        <a class="btn sm outline" href="pitch.html?id=${p.id}">👁️</a>
+                        <a class="btn sm" href="add-pitch.html?id=${p.id}">✏️</a>
+                        <button class="btn sm danger" data-del="${p.id}">🗑️</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
+        `;
+        $$('[data-del]').forEach(b => b.addEventListener('click', () => {
+          if (!confirm('حذف الملعب نهائياً؟ سيتم حذف جميع حجوزاته.')) return;
+          Data.deletePitch(b.dataset.del);
+          toast('تم حذف الملعب');
+          renderAll();
+        }));
+      }
+
+      /* pitch filter dropdown */
+      const sel = $('#filterPitch');
+      sel.innerHTML = '<option value="">كل الملاعب</option>' +
+        myPitches.map(p => `<option value="${p.id}" ${p.id===pitchFilter?'selected':''}>${escapeHtml(p.name)}</option>`).join('');
+      sel.onchange = () => { pitchFilter = sel.value; renderBookings(); };
+
+      renderAvailability();
+      renderBookings();
+    }
+
+    /* ============================================
+       جدول التوفر — يعرض الساعات المحجوزة/المتاحة لكل ملعب
+       ============================================ */
+    let availDate = todayStr();
+    const availDateInput = $('#availDate');
+    availDateInput.value = availDate;
+    availDateInput.min = todayStr();
+    availDateInput.addEventListener('change', e => {
+      availDate = e.target.value || todayStr();
+      renderAvailability();
+    });
+
+    function renderAvailability() {
+      const pitches = Data.pitchesByOwner(user.id);
+      const box = $('#availBox');
+
+      if (!pitches.length) {
+        box.innerHTML = `<div class="empty"><div class="emoji">🏟️</div><h3>أضف ملعب أولاً لمشاهدة جدول التوفر</h3></div>`;
+        return;
+      }
+
+      const allHoursSet = new Set();
+      pitches.forEach(p => Data.hoursForPitch(p).forEach(h => allHoursSet.add(h)));
+      const allHours = Data.HOURS.filter(h => allHoursSet.has(h));
+
+      const rows = pitches.map(p => {
+        const pitchHours = new Set(Data.hoursForPitch(p));
+        const taken = new Set(
+          Data.bookingsByPitch(p.id, availDate)
+            .filter(b => b.status !== 'cancelled')
+            .map(b => b.hour)
+        );
+        const cells = allHours.map(h => {
+          if (!pitchHours.has(h)) {
+            return `<td style="text-align:center;padding:6px;background:#f7f7f7;color:#bbb;font-size:11px;">—</td>`;
+          }
+          const isBooked = taken.has(h);
+          return `<td style="text-align:center;padding:6px;">
+            <span style="display:inline-block;min-width:36px;padding:5px 6px;border-radius:6px;font-size:11px;font-weight:800;${
+              isBooked
+                ? 'background:#fbe1de;color:var(--danger);border:1px solid #f1c5bf;'
+                : 'background:var(--green-100);color:var(--green-700);border:1px solid var(--green-500);'
+            }">${isBooked ? '✗' : '✓'}</span>
+          </td>`;
+        }).join('');
+        const bookedCount = [...taken].filter(h => pitchHours.has(h)).length;
+        const availCount = pitchHours.size - bookedCount;
+        return `
+          <tr>
+            <td>
+              <strong>${escapeHtml(p.name)}</strong><br>
+              <small class="text-muted">${escapeHtml(Data.sizeName(p.size))} · ${escapeHtml(Data.surfaceName(p.surface))}</small><br>
+              <small class="text-muted">🕒 ${escapeHtml(p.openHour || '15:00')} — ${escapeHtml(p.closeHour || '01:00')}</small>
+            </td>
+            <td style="text-align:center;font-weight:800;color:var(--green-700);">${availCount}</td>
+            <td style="text-align:center;font-weight:800;color:var(--danger);">${bookedCount}</td>
+            ${cells}
+          </tr>`;
+      }).join('');
+
+      box.innerHTML = `
+        <table class="table" style="min-width:max-content;">
+          <thead>
+            <tr>
+              <th>الملعب</th>
+              <th style="text-align:center;font-size:12px;">متاح</th>
+              <th style="text-align:center;font-size:12px;">محجوز</th>
+              ${allHours.map(h => `<th style="text-align:center;font-size:11px;">${h}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    }
+
+    function renderBookings() {
+      let list = Data.bookingsByOwner(user.id);
+      if (pitchFilter) list = list.filter(b => b.pitchId === pitchFilter);
+      if (bkFilter !== 'all') list = list.filter(b => classify(b) === bkFilter);
+      list.sort((a,b) => (b.date + b.hour).localeCompare(a.date + a.hour));
+
+      if (!list.length) {
+        $('#bookingsBox').innerHTML = `<div class="empty"><div class="emoji">📭</div><h3>لا توجد حجوزات حالياً</h3></div>`;
+        return;
+      }
+
+      const rows = list.map(b => {
+        const p = Data.findPitch(b.pitchId);
+        const cust = b.customerId ? Data.findUserById(b.customerId) : null;
+        const custName = cust ? cust.name : (b.guest ? b.guest.name : '—');
+        const custPhone = cust ? cust.phone : (b.guest ? b.guest.phone : '');
+        const guestTag = !cust && b.guest ? ' <span class="tag" style="font-size:10px;padding:2px 6px;">زائر</span>' : '';
+        const cls = classify(b);
+        const statusLabel = b.status==='cancelled' ? 'ملغي' : cls==='upcoming' ? 'قادم' : 'منجز';
+        const statusClass = b.status==='cancelled' ? 'cancelled' : cls==='upcoming' ? 'confirmed' : 'pending';
+        const amount = b.amount || (p ? p.pricePerHour : 0);
+        return `
+          <tr>
+            <td><strong>${escapeHtml(p ? p.name : '—')}</strong></td>
+            <td>${escapeHtml(custName)}${guestTag}<br><small class="text-muted">${escapeHtml(custPhone)}</small></td>
+            <td>${fmtDateLong(b.date)}<br><small class="text-muted">${b.hour}</small></td>
+            <td>${fmtKWD(amount)}</td>
+            <td>${b.paymentMethod==='knet' ? '🔵 كي نت' : b.paymentMethod==='tabby' ? '🟢 تابي' : '💳 بطاقة'}</td>
+            <td><span class="status-pill ${statusClass}">${statusLabel}</span></td>
+          </tr>`;
+      }).join('');
+
+      $('#bookingsBox').innerHTML = `
+        <div style="overflow-x:auto;">
+          <table class="table">
+            <thead>
+              <tr><th>الملعب</th><th>العميل</th><th>التاريخ</th><th>المبلغ</th><th>الدفع</th><th>الحالة</th></tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>`;
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>

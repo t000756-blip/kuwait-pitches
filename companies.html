@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>شركات تأجير الملاعب — ملاعبنا</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navbar-slot"></div>
+
+  <main class="container">
+    <div class="section" style="padding-top:24px;">
+      <h2 class="section-title">🏢 شركات تأجير الملاعب</h2>
+      <p class="section-subtitle" id="meta">اختر شركة لتشاهد جميع ملاعبها وتفاصيلها.</p>
+    </div>
+
+    <div class="flex-gap mb-2" style="gap:8px;">
+      <input type="search" id="searchCo" placeholder="🔎 ابحث باسم الشركة..." style="flex:1;border:1px solid var(--border);border-radius:10px;padding:11px 14px;font:inherit;background:#fff;">
+      <select id="filterArea" style="border:1px solid var(--border);border-radius:10px;padding:11px;font:inherit;background:#fff;">
+        <option value="">كل المناطق</option>
+      </select>
+    </div>
+
+    <div class="grid" id="grid"></div>
+  </main>
+
+  <div id="footer-slot"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    /* fill area dropdown */
+    const areaSel = $('#filterArea');
+    Data.AREAS.forEach(a => areaSel.insertAdjacentHTML('beforeend', `<option value="${a}">${a}</option>`));
+
+    function getCompanies() {
+      const owners = Data.users().filter(u => u.role === 'owner');
+      return owners.map(o => {
+        const pitches = Data.pitchesByOwner(o.id);
+        const areas = [...new Set(pitches.map(p => p.area))];
+        const surfaces = [...new Set(pitches.map(p => p.surface))];
+        const sizes = [...new Set(pitches.map(p => p.size))];
+        const prices = pitches.map(p => p.pricePerHour);
+        const activeOffers = pitches.filter(p => p.offer && p.offer.active).length;
+        return {
+          owner: o,
+          pitches,
+          areas,
+          surfaces,
+          sizes,
+          minPrice: prices.length ? Math.min(...prices) : 0,
+          maxPrice: prices.length ? Math.max(...prices) : 0,
+          activeOffers,
+        };
+      }).filter(c => c.pitches.length > 0);
+    }
+
+    function companyCard(c) {
+      const o = c.owner;
+      const surfTags = c.surfaces.map(s => `<span class="tag">${escapeHtml(Data.surfaceName(s))}</span>`).join('');
+      const sizeTags = c.sizes.map(s => `<span class="tag alt">${escapeHtml(Data.sizeName(s))}</span>`).join('');
+      const offerBadge = c.activeOffers > 0
+        ? `<span class="card-badge">🎯 ${c.activeOffers} عرض${c.activeOffers > 1 ? '' : ''}</span>` : '';
+      const priceRange = c.minPrice === c.maxPrice
+        ? fmtKWD(c.minPrice)
+        : `${fmtKWD(c.minPrice)} - ${fmtKWD(c.maxPrice)}`;
+
+      return `
+        <a class="card" href="company.html?id=${o.id}" style="color:inherit">
+          <div class="card-img" style="font-size:60px;">
+            ${offerBadge}
+            🏢
+          </div>
+          <div class="card-body">
+            <div class="card-title">${escapeHtml(o.company)}</div>
+            <div class="card-company">📍 ${c.areas.map(escapeHtml).join('، ')}</div>
+            <div class="card-meta">
+              <span class="tag" style="background:var(--green-700);color:#fff;">${c.pitches.length} ملاعب</span>
+              ${surfTags}
+              ${sizeTags}
+            </div>
+            <div class="card-footer">
+              <div class="price">${priceRange}<small> / الساعة</small></div>
+              <span class="btn sm">عرض الملاعب</span>
+            </div>
+          </div>
+        </a>
+      `;
+    }
+
+    const state = { q: '', area: '' };
+
+    $('#searchCo').addEventListener('input', e => { state.q = e.target.value.trim(); render(); });
+    areaSel.addEventListener('change', e => { state.area = e.target.value; render(); });
+
+    function render() {
+      let list = getCompanies();
+      if (state.q) {
+        const q = state.q.toLowerCase();
+        list = list.filter(c => c.owner.company.toLowerCase().includes(q));
+      }
+      if (state.area) {
+        list = list.filter(c => c.areas.includes(state.area));
+      }
+
+      const grid = $('#grid');
+      if (!list.length) {
+        grid.innerHTML = `<div class="empty" style="grid-column:1/-1;"><div class="emoji">🏢</div><h3>لا توجد شركات مطابقة</h3></div>`;
+      } else {
+        grid.innerHTML = list.map(companyCard).join('');
+      }
+
+      $('#meta').textContent = `يوجد ${list.length} شركة تأجير${state.area ? ` في ${state.area}` : ''} — اضغط على الشركة لتشاهد ملاعبها كاملة.`;
+    }
+
+    render();
+  </script>
+</body>
+</html>

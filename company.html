@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>تفاصيل الشركة — ملاعبنا</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navbar-slot"></div>
+
+  <main class="container" id="content">
+    <p class="text-muted">جاري التحميل...</p>
+  </main>
+
+  <div id="footer-slot"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    const ownerId = qs('id');
+    const owner = ownerId ? Data.findUserById(ownerId) : null;
+    const content = $('#content');
+
+    if (!ownerId) {
+      /* no id → redirect to companies list */
+      location.replace('companies.html');
+    } else if (!owner || owner.role !== 'owner') {
+      content.innerHTML = `
+        <div class="empty">
+          <div class="emoji">🏢</div>
+          <h3>الشركة غير موجودة</h3>
+          <p class="text-muted mb-2">قد يكون الرابط قديماً أو الشركة تم حذفها.</p>
+          <a class="btn mt-2" href="companies.html">عرض جميع الشركات</a>
+        </div>`;
+    } else {
+      render();
+    }
+
+    function render() {
+      const pitches = Data.pitchesByOwner(owner.id);
+      const areas = [...new Set(pitches.map(p => p.area))];
+      const surfaces = [...new Set(pitches.map(p => p.surface))];
+      const sizes = [...new Set(pitches.map(p => p.size))];
+      const offers = pitches.filter(p => p.offer && p.offer.active);
+
+      content.innerHTML = `
+        <a href="companies.html" class="btn outline sm" style="margin-bottom:14px;">← الشركات</a>
+
+        <div class="panel" style="margin-bottom:20px;">
+          <div class="flex-between" style="flex-wrap:wrap;gap:16px;">
+            <div>
+              <h1 style="color:var(--green-900);font-size:28px;">🏢 ${escapeHtml(owner.company)}</h1>
+              <p class="text-muted mt-1">
+                📍 ${areas.map(escapeHtml).join('، ')}
+                · 📞 ${escapeHtml(owner.phone)}
+                · ✉️ ${escapeHtml(owner.email)}
+              </p>
+            </div>
+            <div class="flex-gap">
+              <div class="stat" style="padding:10px 16px;">
+                <div class="label">عدد الملاعب</div>
+                <div class="value">${pitches.length}</div>
+              </div>
+              ${offers.length ? `
+                <div class="stat gold" style="padding:10px 16px;">
+                  <div class="label">عروض نشطة</div>
+                  <div class="value">${offers.length}</div>
+                </div>` : ''}
+            </div>
+          </div>
+          <div class="card-meta mt-2">
+            ${surfaces.map(s => `<span class="tag">🌱 ${escapeHtml(Data.surfaceName(s))}</span>`).join('')}
+            ${sizes.map(s => `<span class="tag alt">👥 ${escapeHtml(Data.sizeName(s))}</span>`).join('')}
+          </div>
+        </div>
+
+        ${offers.length ? `
+          <div class="panel" style="margin-bottom:20px;background:#fff7df;border-inline-start:5px solid var(--gold);">
+            <h2 style="color:var(--green-900);">🎯 العروض الحالية</h2>
+            <ul style="margin-top:8px;padding-inline-start:18px;">
+              ${offers.map(p => `
+                <li style="margin-bottom:6px;">
+                  <strong>${escapeHtml(p.name)}</strong> — ${escapeHtml(p.offer.label)}
+                </li>`).join('')}
+            </ul>
+          </div>` : ''}
+
+        <h2 class="section-title" style="font-size:22px;margin-bottom:14px;">⚽ ملاعب الشركة</h2>
+
+        <div class="grid mb-2">
+          ${pitches.map(pitchSummaryCard).join('')}
+        </div>
+
+        <div class="panel">
+          <div class="flex-between" style="flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+            <h2 style="margin-bottom:0;">🗓️ جدول التوفّر</h2>
+            <div class="flex-gap">
+              <label style="font-size:13px;color:var(--muted);">اختر اليوم:</label>
+              <input type="date" id="avDate" dir="ltr" style="border:1px solid var(--border);border-radius:8px;padding:8px;font:inherit;background:#fff;text-align:center;">
+            </div>
+          </div>
+          <p class="text-muted mb-2" style="font-size:13px;" id="avLabel"></p>
+          <p class="text-muted mb-2" style="font-size:13px;">
+            <span style="display:inline-block;width:12px;height:12px;background:var(--green-100);border:1px solid var(--green-500);border-radius:3px;vertical-align:middle;"></span>
+            ساعة متاحة
+            <span style="display:inline-block;width:12px;height:12px;background:#fbe1de;border:1px solid #f1c5bf;border-radius:3px;vertical-align:middle;margin-inline-start:14px;"></span>
+            محجوزة
+            <span style="display:inline-block;width:12px;height:12px;background:#f7f7f7;border:1px solid #ddd;border-radius:3px;vertical-align:middle;margin-inline-start:14px;"></span>
+            خارج الدوام
+          </p>
+          <div id="avBox" style="overflow-x:auto;"></div>
+        </div>
+      `;
+
+      /* wire up the day picker + initial render */
+      const dateInput = $('#avDate');
+      dateInput.min = todayStr();
+      dateInput.value = todayStr();
+      dateInput.addEventListener('change', () => renderAvailability(pitches, dateInput.value || todayStr()));
+      renderAvailability(pitches, todayStr());
+    }
+
+    function renderAvailability(pitches, dateStr) {
+      $('#avLabel').textContent = `الساعات المحجوزة والمتاحة لكل ملعب في ${fmtDateLong(dateStr)}`;
+
+      const allHoursSet = new Set();
+      pitches.forEach(p => Data.hoursForPitch(p).forEach(h => allHoursSet.add(h)));
+      const allHours = Data.HOURS.filter(h => allHoursSet.has(h));
+
+      const rows = pitches.map(p => {
+        const pitchHours = new Set(Data.hoursForPitch(p));
+        const taken = new Set(
+          Data.bookingsByPitch(p.id, dateStr)
+            .filter(b => b.status !== 'cancelled')
+            .map(b => b.hour)
+        );
+        const bookedCount = [...taken].filter(h => pitchHours.has(h)).length;
+        const availCount = pitchHours.size - bookedCount;
+        const cells = allHours.map(h => {
+          if (!pitchHours.has(h)) {
+            return `<td style="text-align:center;padding:6px;background:#f7f7f7;color:#bbb;font-size:11px;">—</td>`;
+          }
+          const isBooked = taken.has(h);
+          return `
+            <td style="text-align:center;padding:6px;">
+              <span style="display:inline-block;min-width:32px;padding:4px 6px;border-radius:6px;font-size:11px;font-weight:800;${
+                isBooked
+                  ? 'background:#fbe1de;color:var(--danger);border:1px solid #f1c5bf;'
+                  : 'background:var(--green-100);color:var(--green-700);border:1px solid var(--green-500);'
+              }">${isBooked ? '✗' : '✓'}</span>
+            </td>`;
+        }).join('');
+        return `
+          <tr>
+            <td>
+              <a href="pitch.html?id=${p.id}" style="font-weight:700;">${escapeHtml(p.name)}</a>
+              <br><small class="text-muted">${escapeHtml(Data.sizeName(p.size))} · ${escapeHtml(Data.surfaceName(p.surface))}</small>
+              <br><small class="text-muted">🕒 ${escapeHtml(p.openHour || '15:00')} — ${escapeHtml(p.closeHour || '01:00')}</small>
+            </td>
+            <td style="text-align:center;font-weight:800;color:var(--green-700);">${availCount}</td>
+            <td style="text-align:center;font-weight:800;color:var(--danger);">${bookedCount}</td>
+            ${cells}
+          </tr>`;
+      }).join('');
+
+      $('#avBox').innerHTML = `
+        <table class="table" style="min-width:max-content;">
+          <thead>
+            <tr>
+              <th>الملعب</th>
+              <th style="text-align:center;font-size:12px;">متاح</th>
+              <th style="text-align:center;font-size:12px;">محجوز</th>
+              ${allHours.map(h => `<th style="text-align:center;font-size:11px;">${h}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    }
+
+    function pitchSummaryCard(p) {
+      const offerBadge = p.offer && p.offer.active
+        ? `<span class="card-badge">🎯 ${escapeHtml(p.offer.label)}</span>` : '';
+      const facilities = (p.facilities || []).slice(0, 3).map(f => `<span class="tag">${escapeHtml(f)}</span>`).join('');
+      return `
+        <a class="card" href="pitch.html?id=${p.id}" style="color:inherit;">
+          <div class="card-img">
+            ${offerBadge}
+            ${p.emoji || '⚽'}
+          </div>
+          <div class="card-body">
+            <div class="card-title">${escapeHtml(p.name)}</div>
+            <div class="card-company">📍 ${escapeHtml(p.area)} — ${escapeHtml(p.address)}</div>
+            <div class="card-meta">
+              <span class="tag">🌱 ${escapeHtml(Data.surfaceName(p.surface))}</span>
+              <span class="tag alt">👥 ${escapeHtml(Data.sizeName(p.size))}</span>
+              ${facilities}
+            </div>
+            <div class="card-footer">
+              <div class="price">${fmtKWD(p.pricePerHour)}<small> / الساعة</small></div>
+              <span class="btn sm">احجز</span>
+            </div>
+          </div>
+        </a>
+      `;
+    }
+  </script>
+</body>
+</html>

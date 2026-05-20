@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>تفاصيل الملعب — ملاعبنا</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navbar-slot"></div>
+
+  <main class="container" id="content">
+    <p class="text-muted">جاري التحميل...</p>
+  </main>
+
+  <div id="footer-slot"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    const pitchId = qs('id');
+    let pitch = pitchId ? Data.findPitch(pitchId) : null;
+    const content = $('#content');
+    const stateB = { date: todayStr(), selectedHours: [] };
+
+    /* if no id in url → fall back to first available pitch instead of erroring */
+    if (!pitchId) {
+      const list = Data.pitches();
+      if (list.length) {
+        location.replace('pitch.html?id=' + list[0].id);
+      } else {
+        content.innerHTML = `
+          <div class="empty">
+            <div class="emoji">⚽</div>
+            <h3>لا توجد ملاعب متاحة حالياً</h3>
+            <a class="btn mt-2" href="pitches.html">تصفّح الملاعب</a>
+          </div>`;
+      }
+    } else if (!pitch) {
+      content.innerHTML = `
+        <div class="empty">
+          <div class="emoji">😕</div>
+          <h3>الملعب المطلوب غير موجود</h3>
+          <p class="text-muted mb-2">قد يكون الرابط قديماً أو الملعب تم حذفه.</p>
+          <a class="btn mt-2" href="pitches.html">تصفّح كل الملاعب</a>
+        </div>`;
+    } else {
+      renderDetails();
+    }
+
+    function renderDetails() {
+      const offer = pitch.offer && pitch.offer.active
+        ? `<span class="card-badge" style="position:static;display:inline-block;margin-inline-start:6px;">🎯 ${escapeHtml(pitch.offer.label)}</span>` : '';
+
+      const facilitiesHtml = (pitch.facilities || []).map(f => `<span class="tag">${escapeHtml(f)}</span>`).join('');
+
+      content.innerHTML = `
+        <div class="demo-banner">
+          🧪 <strong>تنويه:</strong> هذا الموقع تجريبي للعرض فقط — جميع الحجوزات وعمليات الدفع وهمية ولا تُنفذ فعلياً.
+        </div>
+
+        <div class="stepper" id="bookingSteps">
+          <div class="step done"><span class="num">1</span><span class="label">اختر الملعب</span></div>
+          <div class="step-sep done"></div>
+          <div class="step active"><span class="num">2</span><span class="label">اختر التوقيت</span></div>
+          <div class="step-sep"></div>
+          <div class="step"><span class="num">3</span><span class="label">الدفع</span></div>
+          <div class="step-sep"></div>
+          <div class="step"><span class="num">4</span><span class="label">التأكيد</span></div>
+        </div>
+
+        <div class="detail-hero">
+          <div class="banner">${pitch.emoji || '⚽'}</div>
+          <div class="info">
+            <h1>${escapeHtml(pitch.name)} ${offer}</h1>
+            <div class="card-company">🏢 ${escapeHtml(pitch.company)}</div>
+            <p class="mt-1">${escapeHtml(pitch.description || '')}</p>
+            <div class="info-row">
+              <span>📍 <strong>${escapeHtml(pitch.area)}</strong> · ${escapeHtml(pitch.address)}</span>
+              <span>🌱 الأرضية: <strong>${escapeHtml(Data.surfaceName(pitch.surface))}</strong></span>
+              <span>👥 الحجم: <strong>${escapeHtml(Data.sizeName(pitch.size))}</strong></span>
+              <span>💰 السعر: <strong>${fmtKWD(pitch.pricePerHour)} / الساعة</strong></span>
+              <span>🕒 الدوام: <strong>${escapeHtml(pitch.openHour || '15:00')} — ${escapeHtml(pitch.closeHour || '01:00')}</strong></span>
+            </div>
+            <div class="card-meta mt-2">${facilitiesHtml}</div>
+          </div>
+        </div>
+
+        <div class="detail-grid">
+          <div class="panel">
+            <h2>🗓️ اختر اليوم والساعة</h2>
+            <div class="slot-date" id="dateRow"></div>
+            <div class="slot-grid" id="slotGrid"></div>
+            <p class="text-muted mt-2" style="font-size:13px;">
+              <span style="display:inline-block;width:12px;height:12px;background:#fbe1de;border-radius:3px;border:1px solid #f1c5bf;vertical-align:middle;"></span>
+              محجوز
+              <span style="display:inline-block;width:12px;height:12px;background:#fff;border:1.5px solid var(--border);border-radius:3px;vertical-align:middle;margin-inline-start:14px;"></span>
+              متاح
+              <span style="display:inline-block;width:12px;height:12px;background:var(--green-700);border-radius:3px;vertical-align:middle;margin-inline-start:14px;"></span>
+              مختار
+            </p>
+          </div>
+
+          <aside class="panel" id="summary">
+            <h2>🧾 ملخص الحجز</h2>
+            <div id="summaryBody"></div>
+          </aside>
+        </div>
+      `;
+      buildDates();
+      buildSlots();
+      renderSummary();
+    }
+
+    function buildDates() {
+      const row = $('#dateRow');
+      row.innerHTML = '';
+      nextDays(7).forEach(d => {
+        const b = document.createElement('button');
+        b.dataset.iso = d.iso;
+        b.innerHTML = `${d.label}<small>${d.day}</small>`;
+        if (d.iso === stateB.date) b.classList.add('active');
+        b.addEventListener('click', () => {
+          stateB.date = d.iso;
+          stateB.selectedHours = [];
+          $$('#dateRow button').forEach(x => x.classList.toggle('active', x.dataset.iso === d.iso));
+          buildSlots();
+          renderSummary();
+        });
+        row.appendChild(b);
+      });
+    }
+
+    function buildSlots() {
+      const grid = $('#slotGrid');
+      grid.innerHTML = '';
+      const bookings = Data.bookingsByPitch(pitch.id, stateB.date)
+        .filter(b => b.status !== 'cancelled');
+      const bookedSet = new Set(bookings.map(b => b.hour));
+      const hours = Data.hoursForPitch(pitch);
+
+      hours.forEach(h => {
+        const isBooked = bookedSet.has(h);
+        const b = document.createElement('button');
+        b.className = 'slot' + (isBooked ? ' booked' : '');
+        b.textContent = h;
+        b.dataset.hour = h;
+        if (isBooked) {
+          b.disabled = true;
+        } else {
+          b.addEventListener('click', () => {
+            if (stateB.selectedHours.includes(h)) {
+              stateB.selectedHours = stateB.selectedHours.filter(x => x !== h);
+            } else {
+              stateB.selectedHours.push(h);
+              stateB.selectedHours.sort();
+            }
+            b.classList.toggle('selected');
+            renderSummary();
+          });
+        }
+        if (stateB.selectedHours.includes(h)) b.classList.add('selected');
+        grid.appendChild(b);
+      });
+    }
+
+    function renderSummary() {
+      const body = $('#summaryBody');
+      const hours = stateB.selectedHours;
+      const subtotal = hours.length * pitch.pricePerHour;
+
+      let discount = 0;
+      if (pitch.offer && pitch.offer.active) {
+        if (/15%/.test(pitch.offer.label)) discount = subtotal * 0.15;
+        else if (/4.*3/.test(pitch.offer.label) && hours.length >= 4) discount = pitch.pricePerHour;
+        else if (/ساعتين.*الثالثة/.test(pitch.offer.label) && hours.length >= 3) discount = pitch.pricePerHour;
+      }
+
+      const total = Math.max(0, subtotal - discount);
+
+      if (hours.length === 0) {
+        body.innerHTML = `
+          <p class="text-muted">اختر ساعة أو أكثر من الجدول للمتابعة بالحجز.</p>
+          <button class="btn block mt-2" disabled>متابعة الحجز</button>
+        `;
+        return;
+      }
+
+      body.innerHTML = `
+        <div class="summary-list">
+          <div class="summary-row"><span>التاريخ</span><span>${fmtDateLong(stateB.date)}</span></div>
+          <div class="summary-row"><span>عدد الساعات</span><span>${hours.length}</span></div>
+          <div class="summary-row"><span>الساعات</span><span>${hours.join(' / ')}</span></div>
+          <div class="summary-row"><span>السعر</span><span>${fmtKWD(subtotal)}</span></div>
+          ${discount > 0 ? `<div class="summary-row" style="color:var(--green-700)"><span>الخصم</span><span>- ${fmtKWD(discount)}</span></div>` : ''}
+          <div class="summary-row total"><span>الإجمالي</span><span>${fmtKWD(total)}</span></div>
+        </div>
+        <button class="btn gold block lg" id="bookBtn">💳 المتابعة للدفع</button>
+      `;
+      $('#bookBtn').addEventListener('click', goToPayment);
+    }
+
+    function goToPayment() {
+      const user = Data.currentUser();
+      if (user && user.role === 'owner') {
+        toast('الحجز للزوار والعملاء — أنت داخل بحساب شركة', 'error');
+        return;
+      }
+      const params = new URLSearchParams({
+        pitch: pitch.id,
+        date: stateB.date,
+        hours: stateB.selectedHours.join(',')
+      });
+      location.href = 'payment.html?' + params.toString();
+    }
+  </script>
+</body>
+</html>

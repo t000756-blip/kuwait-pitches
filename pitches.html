@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>تصفح الملاعب — ملاعبنا</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navbar-slot"></div>
+
+  <main class="container">
+    <div class="section" style="padding-top:24px;">
+      <h2 class="section-title">🔎 تصفح الملاعب</h2>
+      <p class="section-subtitle" id="resultMeta">جاري التحميل...</p>
+    </div>
+
+    <div class="layout">
+      <aside class="filter-card">
+        <h3>الفلاتر</h3>
+
+        <div class="filter-group">
+          <h4>المنطقة</h4>
+          <div class="chip-group" id="areaChips"></div>
+        </div>
+
+        <div class="filter-group">
+          <h4>الشركة المؤجرة</h4>
+          <select id="companySel" class="" style="width:100%;border:1px solid var(--border);border-radius:8px;padding:9px;font:inherit;background:#fff;"></select>
+        </div>
+
+        <div class="filter-group">
+          <h4>ساعة محددة</h4>
+          <div class="flex-gap" style="gap:6px;">
+            <input type="date" id="filterDate" dir="ltr" style="flex:1;border:1px solid var(--border);border-radius:8px;padding:8px;font:inherit;text-align:center;">
+            <select id="filterHour" style="flex:1;border:1px solid var(--border);border-radius:8px;padding:8px;font:inherit;background:#fff;">
+              <option value="">أي ساعة</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <h4>نوع الأرضية</h4>
+          <div class="chip-group" id="surfaceChips"></div>
+        </div>
+
+        <div class="filter-group">
+          <h4>حجم الملعب</h4>
+          <div class="chip-group" id="sizeChips"></div>
+        </div>
+
+        <button class="btn outline block" id="clearBtn">مسح الفلاتر</button>
+      </aside>
+
+      <div>
+        <div class="grid" id="grid"></div>
+      </div>
+    </div>
+  </main>
+
+  <div id="footer-slot"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    const state = {
+      area: qs('area') || '',
+      company: qs('company') || '',
+      hour: qs('hour') || '',
+      date: qs('date') || todayStr(),
+      surface: qs('surface') || '',
+      size: qs('size') || '',
+    };
+
+    /* build area chips */
+    const areaChips = $('#areaChips');
+    ['', ...Data.AREAS].forEach(a => {
+      const b = document.createElement('button');
+      b.className = 'chip' + (state.area === a ? ' active' : '');
+      b.textContent = a || 'الكل';
+      b.dataset.value = a;
+      b.addEventListener('click', () => {
+        state.area = a;
+        $$('#areaChips .chip').forEach(c => c.classList.toggle('active', c.dataset.value === a));
+        render();
+      });
+      areaChips.appendChild(b);
+    });
+
+    /* surface chips */
+    const surfaceChips = $('#surfaceChips');
+    [{ id:'', name:'الكل' }, ...Data.SURFACES].forEach(s => {
+      const b = document.createElement('button');
+      b.className = 'chip' + (state.surface === s.id ? ' active' : '');
+      b.textContent = s.name;
+      b.dataset.value = s.id;
+      b.addEventListener('click', () => {
+        state.surface = s.id;
+        $$('#surfaceChips .chip').forEach(c => c.classList.toggle('active', c.dataset.value === s.id));
+        render();
+      });
+      surfaceChips.appendChild(b);
+    });
+
+    /* size chips */
+    const sizeChips = $('#sizeChips');
+    [{ id:'', name:'الكل' }, ...Data.SIZES].forEach(s => {
+      const b = document.createElement('button');
+      b.className = 'chip' + (state.size === s.id ? ' active' : '');
+      b.textContent = s.name;
+      b.dataset.value = s.id;
+      b.addEventListener('click', () => {
+        state.size = s.id;
+        $$('#sizeChips .chip').forEach(c => c.classList.toggle('active', c.dataset.value === s.id));
+        render();
+      });
+      sizeChips.appendChild(b);
+    });
+
+    /* company select */
+    const companySel = $('#companySel');
+    companySel.innerHTML = '<option value="">كل الشركات</option>';
+    [...new Set(Data.pitches().map(p => p.company))].forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c; opt.textContent = c;
+      if (c === state.company) opt.selected = true;
+      companySel.appendChild(opt);
+    });
+    companySel.addEventListener('change', e => { state.company = e.target.value; render(); });
+
+    /* hour select */
+    const hourSel = $('#filterHour');
+    Data.HOURS.forEach(h => {
+      const opt = document.createElement('option');
+      opt.value = h; opt.textContent = h;
+      if (h === state.hour) opt.selected = true;
+      hourSel.appendChild(opt);
+    });
+    hourSel.addEventListener('change', e => { state.hour = e.target.value; render(); });
+
+    const dateInput = $('#filterDate');
+    dateInput.value = state.date;
+    dateInput.min = todayStr();
+    dateInput.addEventListener('change', e => { state.date = e.target.value; render(); });
+
+    $('#clearBtn').addEventListener('click', () => {
+      Object.assign(state, { area:'', company:'', hour:'', surface:'', size:'', date: todayStr() });
+      location.href = 'pitches.html';
+    });
+
+    function render() {
+      let list = Data.pitches();
+      if (state.area) list = list.filter(p => p.area === state.area);
+      if (state.company) list = list.filter(p => p.company === state.company);
+      if (state.surface) list = list.filter(p => p.surface === state.surface);
+      if (state.size) list = list.filter(p => p.size === state.size);
+
+      /* hour availability filter — must be within operating hours AND not booked */
+      if (state.hour) {
+        const allBookings = Data.bookings();
+        list = list.filter(p => {
+          const withinHours = Data.hoursForPitch(p).includes(state.hour);
+          if (!withinHours) return false;
+          const taken = allBookings.some(b =>
+            b.pitchId === p.id && b.date === state.date && b.hour === state.hour && b.status !== 'cancelled'
+          );
+          return !taken;
+        });
+      }
+
+      const grid = $('#grid');
+      if (!list.length) {
+        grid.innerHTML = `
+          <div class="empty" style="grid-column:1/-1;">
+            <div class="emoji">🤷‍♂️</div>
+            <h3>لا توجد ملاعب مطابقة</h3>
+            <p>جرّب تعديل الفلاتر أو امسحها</p>
+          </div>`;
+      } else {
+        grid.innerHTML = list.map(pitchCardHtml).join('');
+      }
+
+      const hourPart = state.hour ? ` متاحة الساعة ${state.hour} يوم ${fmtDateLong(state.date)}` : '';
+      $('#resultMeta').textContent = `تم العثور على ${list.length} ملعب${hourPart}`;
+    }
+
+    render();
+  </script>
+</body>
+</html>

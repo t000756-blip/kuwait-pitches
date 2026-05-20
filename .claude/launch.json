@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "kuwait-pitches",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--yes", "http-server", "-p", "8000", "-c-1", "--cors", "."],
+      "port": 8000
+    }
+  ]
+}
